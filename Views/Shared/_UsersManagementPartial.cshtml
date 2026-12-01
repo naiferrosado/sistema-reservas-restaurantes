@@ -275,29 +275,30 @@
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
             </button>
         </div>
-        <form asp-controller="Dashboard" asp-action="CreateUser" method="post" id="form-create-user">
+        <form asp-controller="Dashboard" asp-action="CreateUser" method="post" id="form-create-user" autocomplete="off">
             @Html.AntiForgeryToken()
             <input type="hidden" name="restaurantId" value="@Model.SelectedRestaurantId" />
 
             <div class="modal-body" style="padding: 22px 26px;">
+                <div id="create-user-error" style="display: none; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px;"></div>
                 
                 <!-- Nombre completo -->
                 <div class="form-group" style="margin-bottom: 16px;">
                     <label class="form-label required">Nombre completo</label>
-                    <input type="text" name="fullName" class="form-control" placeholder="Ej: Roberto Gómez" required />
+                    <input type="text" name="fullName" class="form-control" placeholder="Ej: Roberto Gómez" autocomplete="off" required />
                 </div>
 
                 <!-- Correo electrónico -->
                 <div class="form-group" style="margin-bottom: 16px;">
                     <label class="form-label required">Correo electrónico</label>
-                    <input type="email" name="email" class="form-control" placeholder="usuario@restaurante.com" required />
+                    <input type="email" name="email" class="form-control" placeholder="usuario@restaurante.com" autocomplete="off" required />
                 </div>
 
                 <!-- Contraseña temporal -->
                 <div class="form-group" style="margin-bottom: 16px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                         <label class="form-label required" style="margin: 0;">Contraseña temporal</label>
-                        <button type="button" onclick="generateRandomPassword('create-user-password')" 
+                        <button type="button" onclick="generateRandomPassword('create-user-password', 'create-pwd-checklist')" 
                                 style="background: none; border: none; color: var(--brand-primary); font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; padding: 0;">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                             Generar aleatoria
@@ -305,16 +306,22 @@
                     </div>
                     <div style="position: relative;">
                         <input type="password" name="temporaryPassword" id="create-user-password" class="form-control"
-                               placeholder="Mínimo 8 caracteres (mayús., minús., número y símbolo)" minlength="8" style="padding-right: 40px;" required />
+                               placeholder="Mínimo 8 caracteres (mayús., minús., número y símbolo)" minlength="8" autocomplete="new-password"
+                               oninput="updateUserPwdChecklist(this.value, 'create-pwd-checklist')"
+                               style="padding-right: 40px;" required />
                         <button type="button" onclick="togglePasswordVisibility('create-user-password', 'eye-create-user')"
-                                style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 4px; display: flex;"
-                                title="Mostrar u ocultar contraseña">
+                                style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 4px; display: flex; z-index: 5;"
+                                title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
                             <svg id="eye-create-user" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                         </button>
                     </div>
-                    <span class="form-help" style="font-size: 11.5px; color: var(--text-muted); margin-top: 4px; display: block;">
-                        Debe tener mínimo 8 caracteres e incluir mayúscula, minúscula, número y símbolo.
-                    </span>
+                    <div id="create-pwd-checklist" style="margin-top: 8px; padding: 8px 10px; background: #F8FAFC; border: 1px solid var(--border-subtle); border-radius: 6px; font-size: 11.5px; color: var(--text-secondary); display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px;">
+                        <div data-rule="len">• Mínimo 8 caracteres</div>
+                        <div data-rule="upper">• Una mayúscula (A-Z)</div>
+                        <div data-rule="lower">• Una minúscula (a-z)</div>
+                        <div data-rule="digit">• Un número (0-9)</div>
+                        <div data-rule="special" style="grid-column: span 2;">• Un carácter especial (!@@#$%&amp;*)</div>
+                    </div>
                 </div>
 
                 <!-- Rol en el sistema -->
@@ -364,6 +371,7 @@
             <input type="hidden" name="restaurantId" value="@Model.SelectedRestaurantId" />
 
             <div class="modal-body" style="padding: 22px 26px;">
+                <div id="edit-user-error" style="display: none; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px;"></div>
                 <div class="form-group" style="margin-bottom: 16px;">
                     <label class="form-label required">Nombre completo</label>
                     <input type="text" name="fullName" id="edit-user-fullname" class="form-control" required />
@@ -418,6 +426,7 @@
             <input type="hidden" name="restaurantId" value="@Model.SelectedRestaurantId" />
 
             <div class="modal-body" style="padding: 22px 26px;">
+                <div id="reset-pwd-error" style="display: none; background: #FEF2F2; border: 1px solid #FECACA; color: #B91C1C; border-radius: 6px; padding: 10px 12px; margin-bottom: 14px; font-size: 13px;"></div>
                 
                 <div style="background: #F8FAFC; border: 1px solid var(--border-subtle); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px;">
                     <div style="font-size: 13.5px; font-weight: 700; color: var(--text-primary);" id="reset-pwd-user-name">Usuario</div>
@@ -428,7 +437,7 @@
                 <div class="form-group" style="margin-bottom: 18px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                         <label class="form-label" style="margin: 0;">Asignar nueva contraseña manual</label>
-                        <button type="button" onclick="generateRandomPassword('reset-manual-password')" 
+                        <button type="button" onclick="generateRandomPassword('reset-manual-password', 'reset-pwd-checklist')" 
                                 style="background: none; border: none; color: var(--brand-primary); font-size: 12px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 4px; padding: 0;">
                             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
                             Generar aleatoria
@@ -436,12 +445,21 @@
                     </div>
                     <div style="position: relative;">
                         <input type="password" name="newPassword" id="reset-manual-password" class="form-control"
-                               placeholder="Dejar vacío si solo enviarás correo de recuperación" style="padding-right: 40px;" />
+                               placeholder="Dejar vacío si solo enviarás correo de recuperación" autocomplete="new-password"
+                               oninput="updateUserPwdChecklist(this.value, 'reset-pwd-checklist')"
+                               style="padding-right: 40px;" />
                         <button type="button" onclick="togglePasswordVisibility('reset-manual-password', 'eye-reset-pwd')"
-                                style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 4px; display: flex;"
-                                title="Mostrar u ocultar contraseña">
+                                style="position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none; cursor: pointer; color: var(--text-muted); padding: 4px; display: flex; z-index: 5;"
+                                title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
                             <svg id="eye-reset-pwd" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                         </button>
+                    </div>
+                    <div id="reset-pwd-checklist" style="margin-top: 8px; padding: 8px 10px; background: #F8FAFC; border: 1px solid var(--border-subtle); border-radius: 6px; font-size: 11.5px; color: var(--text-secondary); display: grid; grid-template-columns: 1fr 1fr; gap: 3px 10px;">
+                        <div data-rule="len">• Mínimo 8 caracteres</div>
+                        <div data-rule="upper">• Una mayúscula (A-Z)</div>
+                        <div data-rule="lower">• Una minúscula (a-z)</div>
+                        <div data-rule="digit">• Un número (0-9)</div>
+                        <div data-rule="special" style="grid-column: span 2;">• Un carácter especial (!@@#$%&amp;*)</div>
                     </div>
                 </div>
 
@@ -494,12 +512,14 @@ function filterUsersTable() {
 }
 
 function openCreateUserModal() {
+    var err = document.getElementById('create-user-error');
+    if (err) { err.style.display = 'none'; err.textContent = ''; }
     var modal = document.getElementById('modal-user-create');
     if (modal) {
         modal.style.display = 'flex';
         var pwd = document.getElementById('create-user-password');
-        if (pwd && !pwd.value) {
-            generateRandomPassword('create-user-password');
+        if (pwd) {
+            updateUserPwdChecklist(pwd.value || '', 'create-pwd-checklist');
         }
     }
 }
@@ -521,6 +541,8 @@ function openEditUserModalFromBtn(btn) {
 }
 
 function openEditUserModal(id, fullName, email, role, isActive, isCurrentUser) {
+    var err = document.getElementById('edit-user-error');
+    if (err) { err.style.display = 'none'; err.textContent = ''; }
     document.getElementById('edit-user-id').value = id;
     document.getElementById('edit-user-fullname').value = fullName;
     document.getElementById('edit-user-email').value = email;
@@ -556,10 +578,13 @@ function openResetPasswordUserModalFromBtn(btn) {
 }
 
 function openResetPasswordUserModal(id, fullName, email) {
+    var err = document.getElementById('reset-pwd-error');
+    if (err) { err.style.display = 'none'; err.textContent = ''; }
     document.getElementById('reset-pwd-user-id').value = id;
     document.getElementById('reset-pwd-user-name').textContent = fullName;
     document.getElementById('reset-pwd-user-email').textContent = email;
     document.getElementById('reset-manual-password').value = '';
+    updateUserPwdChecklist('', 'reset-pwd-checklist');
 
     var modal = document.getElementById('modal-user-reset-pwd');
     if (modal) modal.style.display = 'flex';
@@ -570,7 +595,43 @@ function closeResetPasswordUserModal() {
     if (modal) modal.style.display = 'none';
 }
 
-function generateRandomPassword(targetInputId) {
+function validatePasswordRules(val) {
+    return {
+        len: val.length >= 8,
+        upper: /[A-Z]/.test(val),
+        lower: /[a-z]/.test(val),
+        digit: /[0-9]/.test(val),
+        special: /[^A-Za-z0-9\s]/.test(val)
+    };
+}
+
+function getPasswordValidationError(val) {
+    if (!val || val.length < 8) return 'La contraseña debe tener al menos 8 caracteres.';
+    var r = validatePasswordRules(val);
+    var missing = [];
+    if (!r.upper) missing.push('una letra mayúscula');
+    if (!r.lower) missing.push('una letra minúscula');
+    if (!r.digit) missing.push('un número');
+    if (!r.special) missing.push('un carácter especial (ej. !@@#$%&*)');
+    if (missing.length > 0) {
+        return 'La contraseña debe incluir al menos: ' + missing.join(', ') + '.';
+    }
+    return '';
+}
+
+function updateUserPwdChecklist(val, checklistId) {
+    var container = document.getElementById(checklistId);
+    if (!container) return;
+    var rules = validatePasswordRules(val || '');
+    Object.keys(rules).forEach(function (key) {
+        var el = container.querySelector('[data-rule="' + key + '"]');
+        if (!el) return;
+        el.style.color = rules[key] ? '#059669' : 'var(--text-secondary)';
+        el.style.fontWeight = rules[key] ? '600' : '400';
+    });
+}
+
+function generateRandomPassword(targetInputId, checklistId) {
     var upper = "ABCDEFGHJKLMNPQRSTUVWXYZ";
     var lower = "abcdefghijkmnpqrstuvwxyz";
     var digits = "23456789";
@@ -592,7 +653,6 @@ function generateRandomPassword(targetInputId) {
     for (var i = chars.length; i < 12; i++) {
         chars.push(securePick(all));
     }
-    // Fisher-Yates shuffle criptográfico
     for (var j = chars.length - 1; j > 0; j--) {
         var rand = new Uint32Array(1);
         window.crypto.getRandomValues(rand);
@@ -608,5 +668,81 @@ function generateRandomPassword(targetInputId) {
         input.value = password;
         input.type = 'text';
     }
+    if (checklistId) {
+        updateUserPwdChecklist(password, checklistId);
+    }
 }
+
+function bindAjaxUserForm(formId, errorBoxId, preValidate) {
+    var form = document.getElementById(formId);
+    if (!form) return;
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var errorBox = document.getElementById(errorBoxId);
+        if (errorBox) {
+            errorBox.style.display = 'none';
+            errorBox.textContent = '';
+        }
+
+        if (typeof preValidate === 'function') {
+            var clientErr = preValidate(form);
+            if (clientErr) {
+                if (errorBox) {
+                    errorBox.textContent = clientErr;
+                    errorBox.style.display = 'block';
+                }
+                return;
+            }
+        }
+
+        var submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
+
+        fetch(form.action, {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: new FormData(form)
+        })
+        .then(function (res) {
+            return res.json().then(function (data) {
+                return { ok: res.ok, data: data };
+            });
+        })
+        .then(function (result) {
+            if (result.ok && result.data && result.data.success) {
+                window.location.href = '/Dashboard?restaurantId=@Model.SelectedRestaurantId&tab=users';
+            } else {
+                if (errorBox) {
+                    errorBox.textContent = (result.data && result.data.message) || 'No se pudo completar la operación.';
+                    errorBox.style.display = 'block';
+                }
+            }
+        })
+        .catch(function () {
+            if (errorBox) {
+                errorBox.textContent = 'Error de conexión al procesar la solicitud.';
+                errorBox.style.display = 'block';
+            }
+        })
+        .finally(function () {
+            if (submitBtn) submitBtn.disabled = false;
+        });
+    });
+}
+
+bindAjaxUserForm('form-create-user', 'create-user-error', function () {
+    var pwd = (document.getElementById('create-user-password')?.value || '').trim();
+    return getPasswordValidationError(pwd);
+});
+
+bindAjaxUserForm('form-edit-user', 'edit-user-error', null);
+
+bindAjaxUserForm('form-reset-pwd', 'reset-pwd-error', function () {
+    var pwd = (document.getElementById('reset-manual-password')?.value || '').trim();
+    if (pwd.length > 0) {
+        return getPasswordValidationError(pwd);
+    }
+    return '';
+});
 </script>

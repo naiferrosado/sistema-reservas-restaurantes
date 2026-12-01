@@ -33,6 +33,30 @@ namespace SistemaReservas.Controllers
         private string GetCurrentRole() =>
             User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value ?? string.Empty;
 
+        private bool IsAjaxRequest() =>
+            string.Equals(Request.Headers["X-Requested-With"], "XMLHttpRequest", StringComparison.OrdinalIgnoreCase);
+
+        private IActionResult UserFormError(string message, int restaurantId)
+        {
+            if (IsAjaxRequest())
+                return BadRequest(new { success = false, message });
+
+            TempData["ErrorMessage"] = message;
+            return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
+        }
+
+        private IActionResult UserFormSuccess(string message, int restaurantId)
+        {
+            if (IsAjaxRequest())
+            {
+                TempData["SuccessMessage"] = message;
+                return Ok(new { success = true, message });
+            }
+
+            TempData["SuccessMessage"] = message;
+            return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
+        }
+
         private static bool CanManageTargetRole(string currentRole, string targetRole)
         {
             if (currentRole == "Administrador") return true;
@@ -267,39 +291,24 @@ namespace SistemaReservas.Controllers
             bool isActive = true)
         {
             if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email) || string.IsNullOrWhiteSpace(temporaryPassword))
-            {
-                TempData["ErrorMessage"] = "Todos los campos obligatorios deben completarse.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("Todos los campos obligatorios deben completarse.", restaurantId);
 
             var targetRole = string.IsNullOrWhiteSpace(role) ? "Anfitrión / Recepcionista" : role.Trim();
             if (!ValidRoles.Contains(targetRole))
-            {
-                TempData["ErrorMessage"] = "El rol seleccionado no es válido.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("El rol seleccionado no es válido.", restaurantId);
 
             if (!CanManageTargetRole(GetCurrentRole(), targetRole))
-            {
-                TempData["ErrorMessage"] = "No tienes permisos para crear usuarios con el rol Administrador.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("No tienes permisos para crear usuarios con el rol Administrador.", restaurantId);
 
             var trimmedPassword = temporaryPassword.Trim();
             var (isPwdValid, pwdError) = PasswordPolicy.Validate(trimmedPassword);
             if (!isPwdValid)
-            {
-                TempData["ErrorMessage"] = pwdError;
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError(pwdError, restaurantId);
 
             var cleanEmail = email.Trim().ToLowerInvariant();
             var exists = await _context.Users.AnyAsync(u => u.Email.ToLower() == cleanEmail);
             if (exists)
-            {
-                TempData["ErrorMessage"] = $"El correo electrónico '{cleanEmail}' ya se encuentra registrado con otro usuario.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError($"El correo electrónico '{cleanEmail}' ya se encuentra registrado con otro usuario.", restaurantId);
 
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<string>();
             var user = new User
@@ -316,9 +325,7 @@ namespace SistemaReservas.Controllers
             await _context.SaveChangesAsync();
 
             _logger.LogInformation("Usuario creado: {Email} con rol {Role}", user.Email, user.Role);
-            TempData["SuccessMessage"] = $"Usuario \"{user.FullName}\" ({user.Role}) creado exitosamente.";
-
-            return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
+            return UserFormSuccess($"Usuario \"{user.FullName}\" ({user.Role}) creado exitosamente.", restaurantId);
         }
 
         // POST /Dashboard/UpdateUser
@@ -350,37 +357,22 @@ namespace SistemaReservas.Controllers
 
             var currentRole = GetCurrentRole();
             if (!CanManageTargetRole(currentRole, user.Role))
-            {
-                TempData["ErrorMessage"] = "No tienes permisos para modificar una cuenta de Administrador.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("No tienes permisos para modificar una cuenta de Administrador.", restaurantId);
 
             if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(email))
-            {
-                TempData["ErrorMessage"] = "El nombre y el correo son obligatorios.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("El nombre y el correo son obligatorios.", restaurantId);
 
             var targetRole = string.IsNullOrWhiteSpace(role) ? user.Role : role.Trim();
             if (!ValidRoles.Contains(targetRole))
-            {
-                TempData["ErrorMessage"] = "El rol seleccionado no es válido.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("El rol seleccionado no es válido.", restaurantId);
 
             if (!CanManageTargetRole(currentRole, targetRole))
-            {
-                TempData["ErrorMessage"] = "No tienes permisos para asignar el rol Administrador.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("No tienes permisos para asignar el rol Administrador.", restaurantId);
 
             var cleanEmail = email.Trim().ToLowerInvariant();
             var duplicate = await _context.Users.AnyAsync(u => u.Email.ToLower() == cleanEmail && u.Id != id);
             if (duplicate)
-            {
-                TempData["ErrorMessage"] = $"El correo '{cleanEmail}' ya está asignado a otro usuario.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError($"El correo '{cleanEmail}' ya está asignado a otro usuario.", restaurantId);
 
             // Si es el usuario logueado en sesión, proteger contra auto-desactivación o pérdida de rol administrativo
             var currentUserId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
@@ -401,8 +393,7 @@ namespace SistemaReservas.Controllers
 
             await _context.SaveChangesAsync();
 
-            TempData["SuccessMessage"] = $"Usuario \"{user.FullName}\" actualizado correctamente.";
-            return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
+            return UserFormSuccess($"Usuario \"{user.FullName}\" actualizado correctamente.", restaurantId);
         }
 
         // POST /Dashboard/ToggleUserStatus
@@ -452,10 +443,7 @@ namespace SistemaReservas.Controllers
             if (user == null) return NotFound();
 
             if (!CanManageTargetRole(GetCurrentRole(), user.Role))
-            {
-                TempData["ErrorMessage"] = "No tienes permisos para restablecer la contraseña de un Administrador.";
-                return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-            }
+                return UserFormError("No tienes permisos para restablecer la contraseña de un Administrador.", restaurantId);
 
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<string>();
 
@@ -464,10 +452,7 @@ namespace SistemaReservas.Controllers
                 var trimmedPassword = newPassword.Trim();
                 var (isPwdValid, pwdError) = PasswordPolicy.Validate(trimmedPassword);
                 if (!isPwdValid)
-                {
-                    TempData["ErrorMessage"] = pwdError;
-                    return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
-                }
+                    return UserFormError(pwdError, restaurantId);
 
                 user.PasswordHash = hasher.HashPassword(user.Email.ToLowerInvariant(), trimmedPassword);
                 user.ResetToken = null;
@@ -491,20 +476,18 @@ namespace SistemaReservas.Controllers
                 try
                 {
                     await _emailService.SendPasswordResetAsync(user.Email, user.FullName, resetLink, 30);
-                    TempData["SuccessMessage"] = $"Contraseña actualizada y enlace de acceso enviado a {user.Email}.";
+                    return UserFormSuccess($"Contraseña actualizada y enlace de acceso enviado a {user.Email}.", restaurantId);
                 }
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error al enviar correo de recuperación a {Email}", user.Email);
-                    TempData["SuccessMessage"] = $"Contraseña actualizada para {user.FullName}, pero falló el envío del correo SMTP.";
+                    return UserFormSuccess($"Contraseña actualizada para {user.FullName}, pero falló el envío del correo SMTP.", restaurantId);
                 }
             }
             else
             {
-                TempData["SuccessMessage"] = $"Contraseña de {user.FullName} actualizada exitosamente.";
+                return UserFormSuccess($"Contraseña de {user.FullName} actualizada exitosamente.", restaurantId);
             }
-
-            return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
         }
 
         // POST /Dashboard/DeleteUser
