@@ -85,7 +85,9 @@ namespace SistemaReservas.Controllers
                 return View(model);
             }
 
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == cleanEmail);
+            var user = await _context.Users
+                .Include(u => u.RoleEntity)
+                .FirstOrDefaultAsync(u => u.Email.ToLower() == cleanEmail);
 
             bool isValid = false;
             var hasher = new PasswordHasher<string>();
@@ -288,7 +290,9 @@ namespace SistemaReservas.Controllers
             _rateLimiter.RecordFailedAttempt(forgotKey);
 
             var cleanEmail = model.Email.Trim().ToLowerInvariant();
-            var user = await _context.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == cleanEmail);
+            var user = await _context.Users
+                .Include(u => u.RoleEntity)
+                .FirstOrDefaultAsync(u => u.Email.ToLower() == cleanEmail);
 
             if (user != null && user.IsActive)
             {

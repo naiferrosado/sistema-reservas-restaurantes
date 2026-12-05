@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 
 namespace SistemaReservas.Models
@@ -13,9 +14,36 @@ namespace SistemaReservas.Models
         public int? TableId { get; set; }
         public RestaurantTable? Table { get; set; }
 
-        public string CustomerName { get; set; } = string.Empty;
-        public string CustomerEmail { get; set; } = string.Empty;
-        public string CustomerPhone { get; set; } = string.Empty;
+        public int CustomerId { get; set; }
+        public Customer? Customer { get; set; }
+
+        [NotMapped]
+        private string _customerNameFallback = string.Empty;
+        [NotMapped]
+        private string _customerEmailFallback = string.Empty;
+        [NotMapped]
+        private string _customerPhoneFallback = string.Empty;
+
+        [NotMapped]
+        public string CustomerName
+        {
+            get => Customer?.FullName ?? _customerNameFallback;
+            set => _customerNameFallback = value;
+        }
+
+        [NotMapped]
+        public string CustomerEmail
+        {
+            get => Customer?.Email ?? _customerEmailFallback;
+            set => _customerEmailFallback = value;
+        }
+
+        [NotMapped]
+        public string CustomerPhone
+        {
+            get => Customer?.Phone ?? _customerPhoneFallback;
+            set => _customerPhoneFallback = value;
+        }
 
         public DateTime ReservationDate { get; set; }
         public string ReservationTime { get; set; } = string.Empty; // e.g. "19:30"

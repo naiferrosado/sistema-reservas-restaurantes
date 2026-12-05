@@ -186,6 +186,7 @@ namespace SistemaReservas.Controllers
             var resQuery = _context.Reservations
                 .Include(r => r.Restaurant)
                 .Include(r => r.Table)
+                .Include(r => r.Customer)
                 .Where(r => r.RestaurantId == selectedId)
                 .AsQueryable();
 
@@ -202,8 +203,8 @@ namespace SistemaReservas.Controllers
             {
                 var s = filterSearch.ToLower();
                 resQuery = resQuery.Where(r =>
-                    r.CustomerName.ToLower().Contains(s) ||
-                    r.CustomerEmail.ToLower().Contains(s) ||
+                    r.Customer!.FullName.ToLower().Contains(s) ||
+                    r.Customer.Email.ToLower().Contains(s) ||
                     r.ReservationCode.ToLower().Contains(s));
             }
 
@@ -226,10 +227,13 @@ namespace SistemaReservas.Controllers
                     .ToListAsync()
                 : new List<NotificationLog>();
 
-            // Menú
+            // Menú (normalizado con categoría y etiquetas)
             var menuItems = await _context.MenuItems
+                .Include(m => m.MenuCategory)
+                .Include(m => m.MenuItemTags)
+                    .ThenInclude(mt => mt.Tag)
                 .Where(m => m.RestaurantId == selectedId)
-                .OrderBy(m => m.Category)
+                .OrderBy(m => m.MenuCategory!.Name)
                 .ThenBy(m => m.Name)
                 .ToListAsync();
 
@@ -240,6 +244,7 @@ namespace SistemaReservas.Controllers
             // Lista de usuarios (solo cargada para Administrador y Gerente)
             var users = (currentRole == "Administrador" || currentRole == "Gerente / Encargado")
                 ? await _context.Users
+                    .Include(u => u.RoleEntity)
                     .OrderBy(u => u.FullName)
                     .ToListAsync()
                 : new List<User>();
@@ -310,12 +315,21 @@ namespace SistemaReservas.Controllers
             if (exists)
                 return UserFormError($"El correo electrónico '{cleanEmail}' ya se encuentra registrado con otro usuario.", restaurantId);
 
+            var roleEntity = await _context.Roles.FirstOrDefaultAsync(r => r.Name == targetRole);
+            if (roleEntity == null)
+            {
+                roleEntity = new RoleEntity { Name = targetRole };
+                _context.Roles.Add(roleEntity);
+                await _context.SaveChangesAsync();
+            }
+
             var hasher = new Microsoft.AspNetCore.Identity.PasswordHasher<string>();
             var user = new User
             {
                 FullName = fullName.Trim(),
                 Email = cleanEmail,
-                Role = targetRole,
+                RoleId = roleEntity.Id,
+                RoleEntity = roleEntity,
                 IsActive = isActive,
                 PasswordHash = hasher.HashPassword(cleanEmail, trimmedPassword),
                 CreatedAt = DateTime.UtcNow
@@ -340,7 +354,7 @@ namespace SistemaReservas.Controllers
             string role,
             bool isActive = true)
         {
-            var user = await _context.Users.FindAsync(id);
+            var user = await _context.Users.Include(u => u.RoleEntity).FirstOrDefaultAsync(u => u.Id == id);
             if (user == null) return NotFound();
 
             if (!CanManageTargetRole(GetCurrentRole(), user.Role))
@@ -382,9 +396,18 @@ namespace SistemaReservas.Controllers
                 isActive = true;
             }
 
+            var roleEntity = await _context.Roles.FirstOrDefaultAsync(r => r.Name == targetRole);
+            if (roleEntity == null)
+            {
+                roleEntity = new RoleEntity { Name = targetRole };
+                _context.Roles.Add(roleEntity);
+                await _context.SaveChangesAsync();
+            }
+
             user.FullName = fullName.Trim();
             user.Email = cleanEmail;
-            user.Role = targetRole;
+            user.RoleId = roleEntity.Id;
+            user.RoleEntity = roleEntity;
             user.IsActive = isActive;
             if (isActive)
             {
@@ -402,7 +425,7 @@ namespace SistemaReservas.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleUserStatus(int id, int restaurantId)
         {
-            var user = await _context.Users.FindAsync(id);
+            var user = await _context.Users.Include(u => u.RoleEntity).FirstOrDefaultAsync(u => u.Id == id);
             if (user == null) return NotFound();
 
             if (!CanManageTargetRole(GetCurrentRole(), user.Role))
@@ -439,7 +462,7 @@ namespace SistemaReservas.Controllers
             string? newPassword,
             bool sendEmail = false)
         {
-            var user = await _context.Users.FindAsync(id);
+            var user = await _context.Users.Include(u => u.RoleEntity).FirstOrDefaultAsync(u => u.Id == id);
             if (user == null) return NotFound();
 
             if (!CanManageTargetRole(GetCurrentRole(), user.Role))
@@ -503,7 +526,7 @@ namespace SistemaReservas.Controllers
                 return RedirectToAction(nameof(Index), new { restaurantId, tab = "users" });
             }
 
-            var user = await _context.Users.FindAsync(id);
+            var user = await _context.Users.Include(u => u.RoleEntity).FirstOrDefaultAsync(u => u.Id == id);
             if (user == null) return NotFound();
 
             if (!CanManageTargetRole(GetCurrentRole(), user.Role))
@@ -539,6 +562,7 @@ namespace SistemaReservas.Controllers
             var reservation = await _context.Reservations
                 .Include(r => r.Restaurant)
                 .Include(r => r.Table)
+                .Include(r => r.Customer)
                 .FirstOrDefaultAsync(r => r.Id == id);
 
             if (reservation == null)
@@ -582,6 +606,7 @@ namespace SistemaReservas.Controllers
             var reservation = await _context.Reservations
                 .Include(r => r.Restaurant)
                 .Include(r => r.Table)
+                .Include(r => r.Customer)
                 .FirstOrDefaultAsync(r => r.Id == id);
 
             if (reservation == null)
@@ -731,20 +756,30 @@ namespace SistemaReservas.Controllers
                 finalImageUrl = "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80";
             }
 
+            var categoryName = string.IsNullOrWhiteSpace(category) ? "Platos Fuertes" : category.Trim();
+            var categoryEntity = await _context.MenuCategories
+                .FirstOrDefaultAsync(c => c.Name.ToLower() == categoryName.ToLower());
+            if (categoryEntity == null)
+            {
+                categoryEntity = new MenuCategory { Name = categoryName };
+                _context.MenuCategories.Add(categoryEntity);
+                await _context.SaveChangesAsync();
+            }
+
             var item = new MenuItem
             {
                 RestaurantId = restaurantId,
                 Name = name.Trim(),
                 Description = description?.Trim() ?? string.Empty,
                 Price = price,
-                Category = string.IsNullOrWhiteSpace(category) ? "Platos Fuertes" : category.Trim(),
+                CategoryId = categoryEntity.Id,
                 ImageUrl = finalImageUrl,
-                Tags = tags?.Trim() ?? string.Empty,
                 IsAvailable = isAvailable
             };
 
             _context.MenuItems.Add(item);
             await _context.SaveChangesAsync();
+            await SyncMenuItemTagsAsync(item.Id, tags);
 
             TempData["SuccessMessage"] = $"Platillo \"{item.Name}\" agregado a la carta exitosamente.";
             return RedirectToAction(nameof(Index), new { restaurantId, tab = "menu" });
@@ -796,8 +831,19 @@ namespace SistemaReservas.Controllers
             item.Name = name.Trim();
             item.Description = description?.Trim() ?? string.Empty;
             item.Price = price > 0 ? price : item.Price;
-            item.Category = string.IsNullOrWhiteSpace(category) ? item.Category : category.Trim();
-            item.Tags = tags?.Trim() ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(category))
+            {
+                var catName = category.Trim();
+                var catEntity = await _context.MenuCategories
+                    .FirstOrDefaultAsync(c => c.Name.ToLower() == catName.ToLower());
+                if (catEntity == null)
+                {
+                    catEntity = new MenuCategory { Name = catName };
+                    _context.MenuCategories.Add(catEntity);
+                    await _context.SaveChangesAsync();
+                }
+                item.CategoryId = catEntity.Id;
+            }
             item.IsAvailable = isAvailable;
 
             if (imageFile != null && imageFile.Length > 0)
@@ -816,9 +862,46 @@ namespace SistemaReservas.Controllers
             }
 
             await _context.SaveChangesAsync();
+            await SyncMenuItemTagsAsync(item.Id, tags);
 
             TempData["SuccessMessage"] = $"Platillo \"{item.Name}\" actualizado exitosamente.";
             return RedirectToAction(nameof(Index), new { restaurantId, tab = "menu" });
+        }
+
+        private async Task SyncMenuItemTagsAsync(int menuItemId, string? tagsCsv)
+        {
+            var existing = await _context.MenuItemTags.Where(mt => mt.MenuItemId == menuItemId).ToListAsync();
+            if (existing.Any())
+            {
+                _context.MenuItemTags.RemoveRange(existing);
+            }
+
+            if (!string.IsNullOrWhiteSpace(tagsCsv))
+            {
+                var tagNames = tagsCsv
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                foreach (var tagName in tagNames)
+                {
+                    var tag = await _context.Tags.FirstOrDefaultAsync(t => t.Name.ToLower() == tagName.ToLower());
+                    if (tag == null)
+                    {
+                        tag = new Tag { Name = tagName };
+                        _context.Tags.Add(tag);
+                        await _context.SaveChangesAsync();
+                    }
+
+                    _context.MenuItemTags.Add(new MenuItemTag
+                    {
+                        MenuItemId = menuItemId,
+                        TagId = tag.Id
+                    });
+                }
+            }
+
+            await _context.SaveChangesAsync();
         }
 
         // POST /Dashboard/DeleteMenuItem

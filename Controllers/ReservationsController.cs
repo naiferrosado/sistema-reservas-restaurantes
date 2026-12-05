@@ -153,6 +153,29 @@ namespace SistemaReservas.Controllers
                     .FirstOrDefault();
             }
 
+            // Obtener o crear cliente normalizado (3FN)
+            var cleanCustomerEmail = vm.CustomerEmail.Trim().ToLowerInvariant();
+            var customer = await _context.Customers
+                .FirstOrDefaultAsync(c => c.Email.ToLower() == cleanCustomerEmail);
+            if (customer == null)
+            {
+                customer = new Customer
+                {
+                    FullName = vm.CustomerName.Trim(),
+                    Email = cleanCustomerEmail,
+                    Phone = vm.CustomerPhone.Trim(),
+                    CreatedAt = DateTime.UtcNow
+                };
+                _context.Customers.Add(customer);
+                await _context.SaveChangesAsync();
+            }
+            else
+            {
+                customer.FullName = vm.CustomerName.Trim();
+                customer.Phone = vm.CustomerPhone.Trim();
+                await _context.SaveChangesAsync();
+            }
+
             // Generar código único RES-XXXX-XXXX con fecha local
             var code = $"RES-{dominicanNow:MMdd}-{Random.Shared.Next(1000, 9999)}";
 
@@ -161,9 +184,8 @@ namespace SistemaReservas.Controllers
                 ReservationCode = code,
                 RestaurantId = vm.RestaurantId,
                 TableId = selectedTable?.Id,
-                CustomerName = vm.CustomerName.Trim(),
-                CustomerEmail = vm.CustomerEmail.Trim().ToLower(),
-                CustomerPhone = vm.CustomerPhone.Trim(),
+                CustomerId = customer.Id,
+                Customer = customer,
                 ReservationDate = targetDate,
                 ReservationTime = vm.ReservationTime.Trim(),
                 PartySize = vm.PartySize,
@@ -200,6 +222,7 @@ namespace SistemaReservas.Controllers
             var reservation = await _context.Reservations
                 .Include(r => r.Restaurant)
                 .Include(r => r.Table)
+                .Include(r => r.Customer)
                 .FirstOrDefaultAsync(r => r.Id == id);
 
             if (reservation == null)
@@ -252,6 +275,7 @@ namespace SistemaReservas.Controllers
             var query = _context.Reservations
                 .Include(r => r.Restaurant)
                 .Include(r => r.Table)
+                .Include(r => r.Customer)
                 .AsQueryable();
 
             if (!string.IsNullOrWhiteSpace(vm.SearchCode))
@@ -262,7 +286,7 @@ namespace SistemaReservas.Controllers
             else if (!string.IsNullOrWhiteSpace(vm.SearchEmail))
             {
                 var email = vm.SearchEmail.Trim().ToLower();
-                query = query.Where(r => r.CustomerEmail == email);
+                query = query.Where(r => r.Customer!.Email.ToLower() == email);
             }
 
             vm.Results = await query
@@ -294,6 +318,7 @@ namespace SistemaReservas.Controllers
             var query = _context.Reservations
                 .Include(r => r.Restaurant)
                 .Include(r => r.Table)
+                .Include(r => r.Customer)
                 .AsQueryable();
 
             if (restaurantId.HasValue)
@@ -311,8 +336,8 @@ namespace SistemaReservas.Controllers
             if (!string.IsNullOrWhiteSpace(search))
             {
                 var s = search.ToLower();
-                query = query.Where(r => r.CustomerName.ToLower().Contains(s) ||
-                                         r.CustomerEmail.ToLower().Contains(s) ||
+                query = query.Where(r => r.Customer!.FullName.ToLower().Contains(s) ||
+                                         r.Customer.Email.ToLower().Contains(s) ||
                                          r.ReservationCode.ToLower().Contains(s));
             }
 
@@ -343,7 +368,7 @@ namespace SistemaReservas.Controllers
                 query = query.Where(r => r.ReservationCode == code.Trim().ToUpper());
 
             if (!string.IsNullOrWhiteSpace(email))
-                query = query.Where(r => r.CustomerEmail.ToLower() == email.Trim().ToLower());
+                query = query.Where(r => r.Customer!.Email.ToLower() == email.Trim().ToLower());
 
             var results = await query
                 .OrderByDescending(r => r.ReservationDate)

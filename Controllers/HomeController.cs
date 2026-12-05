@@ -30,10 +30,13 @@ namespace SistemaReservas.Controllers
             var selectedRestaurant = restaurants.FirstOrDefault(r => r.Id == selectedId)
                                      ?? restaurants.First();
 
-            // Carta del restaurante activo
+            // Carta del restaurante activo (normalizada con categoría y etiquetas)
             var menuItems = await _context.MenuItems
+                .Include(m => m.MenuCategory)
+                .Include(m => m.MenuItemTags)
+                    .ThenInclude(mt => mt.Tag)
                 .Where(m => m.RestaurantId == selectedId && m.IsAvailable)
-                .OrderBy(m => m.Category)
+                .OrderBy(m => m.MenuCategory!.Name)
                 .ThenBy(m => m.Name)
                 .ToListAsync();
 

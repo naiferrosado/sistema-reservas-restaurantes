@@ -1,9 +1,15 @@
+using System.Text.Json.Serialization;
+
 namespace SistemaReservas.Models
 {
     public class NotificationLog
     {
         public int Id { get; set; }
         public int? ReservationId { get; set; }
+
+        [JsonIgnore]
+        public Reservation? Reservation { get; set; }
+
         public string RecipientEmail { get; set; } = string.Empty;
         public string RecipientName { get; set; } = string.Empty;
         public string Subject { get; set; } = string.Empty;
